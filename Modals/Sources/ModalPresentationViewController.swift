@@ -273,6 +273,17 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                 oldPresentation.needsLayoutWithReplacedStyle = true
                 viewIfLoaded?.setNeedsLayout()
 
+                let content = oldPresentation.viewController
+                if content.parent !== oldPresentation.containerViewController {
+                    content.willMove(toParent: nil)
+                    content.removeFromParent()
+                    oldPresentation.containerViewController.addChild(content)
+                    oldPresentation.clippingView.addSubview(content.view)
+                    oldPresentation.clippingView.setNeedsLayout()
+                    oldPresentation.clippingView.layoutIfNeeded()
+                    content.didMove(toParent: oldPresentation.containerViewController)
+                }
+
                 if case .exiting = oldPresentation.transitionState, oldPresentation.removesAfterExit {
                     returningPresentations.append(oldPresentation)
                 }

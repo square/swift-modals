@@ -189,6 +189,62 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         }
     }
 
+    func test_returning_modal_restores_content_from_another_host() throws {
+        try assertContentIsRestored(startsExit: true)
+    }
+
+    func test_reused_modal_restores_content_from_another_host() throws {
+        try assertContentIsRestored(startsExit: false)
+    }
+
+    private func assertContentIsRestored(startsExit: Bool) throws {
+        let subject = ModalPresentationViewController(content: UIViewController())
+        let otherHost = ModalPresentationViewController(content: UIViewController())
+        let modal = modal(for: UIViewController())
+
+        try show(vc: subject) { subject in
+            subject.update(modals: [modal])
+            let presentation = try XCTUnwrap(subject.topmostPresentation)
+            let entrance = try XCTUnwrap(presentation.transitionState.animator)
+            entrance.stopAnimation(false)
+            entrance.finishAnimation(at: .end)
+
+            if startsExit {
+                subject.update(modals: [])
+                let exit = try XCTUnwrap(presentation.transitionState.animator)
+                exit.pauseAnimation()
+            }
+
+            otherHost.view.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+            otherHost.update(modals: [modal])
+            let otherPresentation = try XCTUnwrap(otherHost.topmostPresentation)
+            XCTAssertTrue(modal.viewController.view.isDescendant(of: otherHost.view))
+
+            subject.update(modals: [modal])
+            XCTAssertEqual(subject.presentedViewControllers, [modal.viewController])
+            XCTAssertTrue(modal.viewController.parent === presentation.containerViewController)
+            XCTAssertTrue(modal.viewController.view.isDescendant(of: subject.view))
+            XCTAssertNotNil(modal.viewController.view.window)
+
+            otherPresentation.clippingView.bounds.size = CGSize(width: 100, height: 150)
+            otherPresentation.clippingView.setNeedsLayout()
+            otherPresentation.clippingView.layoutIfNeeded()
+            XCTAssertEqual(modal.viewController.view.frame, presentation.clippingView.bounds)
+
+            otherHost.update(modals: [])
+            let otherExit = try XCTUnwrap(otherPresentation.transitionState.animator)
+            otherExit.stopAnimation(false)
+            otherExit.finishAnimation(at: .end)
+            if let entrance = presentation.transitionState.animator {
+                entrance.stopAnimation(false)
+                entrance.finishAnimation(at: .end)
+            }
+            XCTAssertTrue(modal.viewController.parent === presentation.containerViewController)
+            XCTAssertTrue(modal.viewController.view.isDescendant(of: subject.view))
+            XCTAssertNotNil(modal.viewController.view.window)
+        }
+    }
+
     // MARK: - Accessibility
 
     func test_accessibilityViewIsModal_restored_after_nested_dismiss() {
