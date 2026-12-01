@@ -259,6 +259,7 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
         let oldPresentations = allPresentations
         // Will contain the new set of presented modals
         var newPresentations: [Presentation] = []
+        var returningPresentations: [Presentation] = []
 
         for modal in modals {
             if let index = oldPresentations.index(of: modal.viewController) {
@@ -271,6 +272,10 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                 // display values, such as colors resolved for a new appearance, that only a layout applies.
                 oldPresentation.needsLayoutWithReplacedStyle = true
                 viewIfLoaded?.setNeedsLayout()
+
+                if case .exiting = oldPresentation.transitionState, oldPresentation.removesAfterExit {
+                    returningPresentations.append(oldPresentation)
+                }
 
                 newPresentations.append(oldPresentation)
             } else {
@@ -307,6 +312,11 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
 
         // Update our state to reflect the modals post-update.
         allPresentations = newPresentations
+
+        for presentation in returningPresentations {
+            transitionIn(presentation: presentation)
+            presentation.containerViewController.didMove(toParent: self)
+        }
 
         updatePresentations(oldTopPresentation: oldTopPresentation)
 
@@ -657,7 +667,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
         }
     }
 
-    private func transitionOut(presentation: Presentation, shouldRemove: Bool, completion: (() -> Void)? = nil) {
+    func transitionOut(presentation: Presentation, shouldRemove: Bool, completion: (() -> Void)? = nil) {
+        presentation.removesAfterExit = shouldRemove
         let presentations = allPresentations
             .filter { modal in
                 if case .exiting = modal.transitionState {
@@ -1973,6 +1984,7 @@ extension ModalPresentationViewController {
         let onDidPresent: (() -> Void)?
 
         var style: ModalPresentationStyle
+        var removesAfterExit = false
 
         /// Whether `style` was replaced by a modal update since the presentation was last laid out.
         var needsLayoutWithReplacedStyle = false

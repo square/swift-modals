@@ -1,3 +1,4 @@
+import TestingSupport
 import XCTest
 @testable import Logging
 @testable import Modals
@@ -124,6 +125,67 @@ final class ModalPresentationViewControllerTests: XCTestCase {
             XCTAssertEqual(event.fromViewController, controllers[1])
             XCTAssertEqual(event.toViewController, controllers[0])
             XCTAssertEqual(event.transitionState, .exiting)
+        }
+    }
+
+    func test_modal_readded_during_exit_remains_presented() throws {
+        let subject = ModalPresentationViewController(content: UIViewController())
+        let controller = UIViewController()
+        let modal = modal(for: controller)
+
+        try show(vc: subject) { subject in
+            subject.update(modals: [modal])
+            let presentation = try XCTUnwrap(subject.topmostPresentation)
+            let entrance = try XCTUnwrap(presentation.transitionState.animator)
+            entrance.stopAnimation(false)
+            entrance.finishAnimation(at: .end)
+
+            subject.update(modals: [])
+            let exit = try XCTUnwrap(presentation.transitionState.animator)
+            exit.pauseAnimation()
+
+            subject.update(modals: [modal])
+            XCTAssertEqual(subject.presentedViewControllers, [controller])
+
+            if exit.state == .active {
+                exit.stopAnimation(false)
+                exit.finishAnimation(at: .end)
+            }
+            if let entrance = subject.topmostPresentation?.transitionState.animator {
+                entrance.stopAnimation(false)
+                entrance.finishAnimation(at: .end)
+            }
+
+            XCTAssertEqual(subject.presentedViewControllers, [controller])
+            XCTAssertTrue(controller.view.isDescendant(of: subject.view))
+        }
+    }
+
+    func test_update_preserves_interactive_exit_and_completed_dismissal() throws {
+        let subject = ModalPresentationViewController(content: UIViewController())
+        let modal = modal(for: UIViewController())
+
+        try show(vc: subject) { subject in
+            subject.update(modals: [modal])
+            let presentation = try XCTUnwrap(subject.topmostPresentation)
+            let entrance = try XCTUnwrap(presentation.transitionState.animator)
+            entrance.stopAnimation(false)
+            entrance.finishAnimation(at: .end)
+
+            var dismissed = false
+            subject.transitionOut(presentation: presentation, shouldRemove: false, completion: { dismissed = true })
+            let exit = try XCTUnwrap(presentation.transitionState.animator)
+            exit.pauseAnimation()
+
+            subject.update(modals: [modal])
+            XCTAssertTrue(presentation.transitionState.animator === exit)
+            exit.stopAnimation(false)
+            exit.finishAnimation(at: .end)
+            XCTAssertTrue(dismissed)
+
+            subject.update(modals: [modal])
+            XCTAssertTrue(subject.presentedViewControllers.isEmpty)
+            XCTAssertNil(modal.viewController.view.window)
         }
     }
 
