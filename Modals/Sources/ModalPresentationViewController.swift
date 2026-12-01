@@ -276,6 +276,7 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                 let content = oldPresentation.viewController
                 if content.parent !== oldPresentation.containerViewController {
                     content.willMove(toParent: nil)
+                    content.view.removeFromSuperview()
                     content.removeFromParent()
                     oldPresentation.containerViewController.addChild(content)
                     oldPresentation.clippingView.addSubview(content.view)
