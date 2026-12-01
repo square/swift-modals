@@ -170,6 +170,36 @@ final class ModalHostContainerViewControllerTests: XCTestCase {
         }
     }
 
+    func test_window_entry_reapplies_filter_after_off_window_layout() {
+        let content = UIViewController()
+        let modal = UIViewController()
+        let host = ModalHostContainerViewController(
+            content: content,
+            toastContainerStyle: .fixture,
+            presentationFilter: ModalPresentationFilter(
+                identifier: "window",
+                presentsModalLocally: { _, context in context.host.viewIfLoaded?.window == nil },
+                presentsToastLocally: { _, context in context.host.viewIfLoaded?.window == nil }
+            )
+        )
+        let superHost = ModalHostContainerViewController(content: host)
+        let lifetime = content.modalPresenter.present(modal, style: .testFull())
+        defer { lifetime.dismiss() }
+
+        host.setNeedsModalUpdate()
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(host.modalPresentation.presentedViewControllers, [modal])
+
+        show(vc: superHost) { superHost in
+            superHost.view.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+            superHost.view.layoutIfNeeded()
+
+            XCTAssertTrue(host.modalPresentation.presentedViewControllers.isEmpty)
+            XCTAssertEqual(superHost.modalPresentation.presentedViewControllers, [modal])
+        }
+    }
+
     func test_attaching_forwarding_host_invalidates_ancestor_for_existing_toast() {
         let innerContent = UIViewController()
         let innerHost = ModalHostContainerViewController(content: innerContent)

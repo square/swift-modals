@@ -281,7 +281,7 @@ public final class ModalHostContainerViewController: UIViewController, ModalHost
             // Its view still leaves the window, so invalidate the ancestor cached while attached.
             clearForwardingAncestorModalHost()
         } else {
-            setForwardingAncestorModalHostNeedsUpdate()
+            setNeedsModalUpdate()
         }
     }
 

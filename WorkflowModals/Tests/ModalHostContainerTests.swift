@@ -704,6 +704,39 @@ class ModalHostContainerTests: XCTestCase {
         }
     }
 
+    func test_window_entry_reapplies_filter_after_off_window_layout() {
+        let host = ModalHostContainer.ViewController(
+            screen: .init(
+                content: EmptyScreen(),
+                toastContainerStyle: .fixture,
+                presentationFilter: ModalPresentationFilter(
+                    identifier: "window",
+                    presentsModalLocally: { _, context in context.host.viewIfLoaded?.window == nil },
+                    presentsToastLocally: { _, context in context.host.viewIfLoaded?.window == nil }
+                )
+            ),
+            environment: .empty
+        )
+        let superHost = makeToastHost()
+        nest(host, in: superHost)
+        let modal = UIViewController()
+        let lifetime = host.content.modalPresenter.present(modal, style: .init { _ in FullScreenModalStyle() })
+        defer { lifetime.dismiss() }
+
+        host.setNeedsModalUpdate()
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(host.modalPresentationController.presentedViewControllers, [modal])
+
+        show(vc: superHost) { superHost in
+            superHost.view.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+            superHost.view.layoutIfNeeded()
+
+            XCTAssertTrue(host.modalPresentationController.presentedViewControllers.isEmpty)
+            XCTAssertEqual(superHost.modalPresentationController.presentedViewControllers, [modal])
+        }
+    }
+
     private func makeToastHost(
         shouldPassthroughToasts: Bool = true
     ) -> ModalHostContainer<EmptyScreen>.ViewController {

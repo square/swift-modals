@@ -356,7 +356,7 @@ extension ModalHostContainer: Screen where Content: Screen {
                 // Its view still leaves the window, so invalidate the ancestor cached while attached.
                 clearForwardingAncestorModalHost()
             } else {
-                setForwardingAncestorModalHostNeedsUpdate()
+                setNeedsModalUpdate()
             }
         }
 

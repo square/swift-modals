@@ -8,6 +8,7 @@ public struct ModalPresentationFilter {
         /// The view controller of the modal host that is applying the filter.
         ///
         /// A filter can use the host's position in the view controller hierarchy to decide where a modal presents.
+        /// The host applies the filter again when its view enters or leaves a window.
         /// If that decision depends on state outside of the modal, call ``ModalHost/setNeedsModalUpdate()`` on the
         /// host when the state changes, so that the host applies the filter again.
         public let host: UIViewController
