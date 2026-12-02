@@ -47,11 +47,12 @@ final class ClippingView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        let contentFrame = bounds.inset(by: contentInsets)
         if content.superview === self {
-            content.frame = bounds.inset(by: contentInsets)
+            content.frame = contentFrame
         }
         fillView?.frame = bounds
-        fillView?.viewport = content.frame
+        fillView?.viewport = contentFrame
     }
 }
 

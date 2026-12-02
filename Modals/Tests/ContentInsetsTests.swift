@@ -42,6 +42,29 @@ struct ContentInsetsTests {
     }
 
     @Test
+    func `A former clipping view keeps its viewport after the content moves`() throws {
+        let content = UIView()
+        let former = ClippingView(content: content)
+        former.frame = bounds
+        former.contentInsets = UIEdgeInsets(top: 10, left: 15, bottom: 20, right: 25)
+        former.contentInsetsFillColor = .blue
+        former.layoutIfNeeded()
+        let fill = try #require(former.subviews.last as? InsetFillView)
+
+        let current = ClippingView(content: content)
+        current.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+        current.contentInsets = UIEdgeInsets(top: 20, left: 25, bottom: 30, right: 35)
+        current.layoutIfNeeded()
+        former.bounds.size = CGSize(width: 100, height: 150)
+        former.setNeedsLayout()
+        former.layoutIfNeeded()
+
+        #expect(content.frame == current.bounds.inset(by: current.contentInsets))
+        #expect(fill.frame == former.bounds)
+        #expect(fill.viewport == former.bounds.inset(by: former.contentInsets))
+    }
+
+    @Test
     func `Occlusion strips keep their edge when the inset moves to the other side`() throws {
         let fill = InsetFillView(frame: bounds)
         fill.fillColor = .blue

@@ -279,7 +279,7 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                     content.view.removeFromSuperview()
                     content.removeFromParent()
                     oldPresentation.containerViewController.addChild(content)
-                    oldPresentation.clippingView.addSubview(content.view)
+                    oldPresentation.clippingView.insertSubview(content.view, at: 0)
                     oldPresentation.clippingView.setNeedsLayout()
                     oldPresentation.clippingView.layoutIfNeeded()
                     content.didMove(toParent: oldPresentation.containerViewController)

@@ -197,10 +197,32 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         try assertContentIsRestored(startsExit: false)
     }
 
-    private func assertContentIsRestored(startsExit: Bool) throws {
+    func test_returning_inset_modal_restores_content_below_fill() throws {
+        try assertContentIsRestored(
+            startsExit: true,
+            contentInsets: UIEdgeInsets(top: 10, left: 15, bottom: 20, right: 25)
+        )
+    }
+
+    func test_reused_inset_modal_restores_content_below_fill() throws {
+        try assertContentIsRestored(
+            startsExit: false,
+            contentInsets: UIEdgeInsets(top: 10, left: 15, bottom: 20, right: 25)
+        )
+    }
+
+    private func assertContentIsRestored(startsExit: Bool, contentInsets: UIEdgeInsets = .zero) throws {
         let subject = ModalPresentationViewController(content: UIViewController())
         let otherHost = ModalPresentationViewController(content: UIViewController())
-        let modal = modal(for: UIViewController())
+        let modal = PresentableModal(
+            viewController: UIViewController(),
+            presentationStyle: TestFullScreenStyle(
+                contentInsets: contentInsets,
+                contentInsetsFillColor: contentInsets == .zero ? nil : .blue
+            ),
+            info: .empty(),
+            onDidPresent: nil
+        )
 
         try show(vc: subject) { subject in
             subject.update(modals: [modal])
@@ -225,11 +247,15 @@ final class ModalPresentationViewControllerTests: XCTestCase {
             XCTAssertTrue(modal.viewController.parent === presentation.containerViewController)
             XCTAssertTrue(modal.viewController.view.isDescendant(of: subject.view))
             XCTAssertNotNil(modal.viewController.view.window)
+            if contentInsets != .zero {
+                let fill = try XCTUnwrap(presentation.clippingView.subviews.compactMap { $0 as? InsetFillView }.first)
+                XCTAssertEqual(presentation.clippingView.subviews, [modal.viewController.view, fill])
+            }
 
             otherPresentation.clippingView.bounds.size = CGSize(width: 100, height: 150)
             otherPresentation.clippingView.setNeedsLayout()
             otherPresentation.clippingView.layoutIfNeeded()
-            XCTAssertEqual(modal.viewController.view.frame, presentation.clippingView.bounds)
+            XCTAssertEqual(modal.viewController.view.frame, presentation.clippingView.bounds.inset(by: contentInsets))
 
             otherHost.update(modals: [])
             let otherExit = try XCTUnwrap(otherPresentation.transitionState.animator)
