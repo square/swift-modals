@@ -128,22 +128,26 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         }
     }
 
+    /// An update must preserve an interactive exit and allow its dismissal callback to finish.
     func test_update_preserves_interactive_exit() throws {
         let subject = ModalPresentationViewController(content: UIViewController())
         let modal = modal(for: UIViewController())
 
         try show(vc: subject) { subject in
+            // Finish entrance so this test isolates dismissal behavior.
             subject.update(modals: [modal])
             let presentation = try XCTUnwrap(subject.topmostPresentation)
             let entrance = try XCTUnwrap(presentation.transitionState.animator)
             entrance.stopAnimation(false)
             entrance.finishAnimation(at: .end)
 
+            // The dismissal callback has not yet removed the modal from the requested list.
             var dismissed = false
             subject.transitionOut(presentation: presentation, shouldRemove: false, completion: { dismissed = true })
             let exit = try XCTUnwrap(presentation.transitionState.animator)
             exit.pauseAnimation()
 
+            // Repeating the requested list must leave the same exit animator running.
             subject.update(modals: [modal])
             XCTAssertTrue(presentation.transitionState.animator === exit)
             exit.stopAnimation(false)
@@ -152,20 +156,26 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         }
     }
 
+    /// A modal that returns during its exit must reclaim content that moved to another host.
     func test_returning_modal_restores_content_from_another_host() throws {
+        // Retain the original presentation by pausing its removal exit.
         try assertContentIsRestored(startsExit: true)
     }
 
+    /// A retained presentation must reclaim its content even when no exit has started.
     func test_reused_modal_restores_content_from_another_host() throws {
+        // Leave the original presentation active while another host takes the content.
         try assertContentIsRestored(startsExit: false)
     }
 
+    /// Transfers one modal between two hosts and checks that the former owner's exit cannot undo its return.
     private func assertContentIsRestored(startsExit: Bool) throws {
         let subject = ModalPresentationViewController(content: UIViewController())
         let otherHost = ModalPresentationViewController(content: UIViewController())
         let modal = PresentableModal(
             viewController: UIViewController(),
             presentationStyle: TestFullScreenStyle(
+                // Insets and a fill make both layout and subview order part of the ownership check.
                 contentInsets: UIEdgeInsets(top: 10, left: 15, bottom: 20, right: 25),
                 contentInsetsFillColor: .blue
             ),
@@ -181,21 +191,25 @@ final class ModalPresentationViewControllerTests: XCTestCase {
             entrance.finishAnimation(at: .end)
 
             if startsExit {
+                // Keep the original container alive until the modal is requested again.
                 subject.update(modals: [])
                 let exit = try XCTUnwrap(presentation.transitionState.animator)
                 exit.pauseAnimation()
             }
 
+            // The second host takes the same content controller from the retained presentation.
             otherHost.view.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
             otherHost.update(modals: [modal])
             let otherPresentation = try XCTUnwrap(otherHost.topmostPresentation)
             XCTAssertTrue(modal.viewController.view.isDescendant(of: otherHost.view))
 
+            // Reuse the original presentation and restore its content below the inset fill.
             subject.update(modals: [modal])
             XCTAssertEqual(subject.presentedViewControllers, [modal.viewController])
             let fill = try XCTUnwrap(presentation.clippingView.subviews.last as? InsetFillView)
             XCTAssertEqual(presentation.clippingView.subviews, [modal.viewController.view, fill])
 
+            // Complete the losing host's exit to ensure it cannot detach the returned content.
             otherHost.update(modals: [])
             let otherExit = try XCTUnwrap(otherPresentation.transitionState.animator)
             otherExit.stopAnimation(false)

@@ -647,6 +647,7 @@ class ModalHostContainerTests: XCTestCase {
         }
     }
 
+    /// Window entry must recheck routing after an off-window layout has consumed the pending local update.
     func test_window_entry_reapplies_filter_after_off_window_layout() {
         var hostIdentifiers: Set<ObjectIdentifier> = []
         let host = ModalHostContainer.ViewController(
@@ -670,10 +671,12 @@ class ModalHostContainerTests: XCTestCase {
         let lifetime = host.content.modalPresenter.present(modal, style: .init { _ in FullScreenModalStyle() })
         defer { lifetime.dismiss() }
 
+        // Cache the ancestor and consume the local update while the host is outside a window.
         host.setNeedsModalUpdate()
         host.view.layoutIfNeeded()
         XCTAssertEqual(host.modalPresentationController.presentedViewControllers, [modal])
 
+        // Entering the window changes routing without changing the filter or ancestor.
         show(vc: superHost) { superHost in
             superHost.view.layoutIfNeeded()
             host.view.layoutIfNeeded()
@@ -683,6 +686,7 @@ class ModalHostContainerTests: XCTestCase {
             XCTAssertEqual(superHost.modalPresentationController.presentedViewControllers, [modal])
         }
 
+        // Both local and forwarded evaluations must identify the nested host.
         XCTAssertEqual(hostIdentifiers, [ObjectIdentifier(host)])
     }
 

@@ -41,6 +41,7 @@ struct ContentInsetsTests {
         try expectImage(of: clipping, background: .blue, contentColor: .green, contentFrame: content.frame)
     }
 
+    /// A former owner's exit layout must preserve the new owner's content frame and its own fill geometry.
     @Test
     func `A former clipping view keeps its viewport after the content moves`() throws {
         let content = UIView()
@@ -51,10 +52,13 @@ struct ContentInsetsTests {
         former.layoutIfNeeded()
         let fill = try #require(former.subviews.last as? InsetFillView)
 
+        // Different bounds and insets make a stale frame write from the former owner observable.
         let current = ClippingView(content: content)
         current.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
         current.contentInsets = UIEdgeInsets(top: 20, left: 25, bottom: 30, right: 35)
         current.layoutIfNeeded()
+
+        // Simulate another layout of the former owner while its exit is still running.
         former.bounds.size = CGSize(width: 100, height: 150)
         former.setNeedsLayout()
         former.layoutIfNeeded()
