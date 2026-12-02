@@ -380,63 +380,6 @@ class ModalHostContainerTests: XCTestCase {
         }
     }
 
-    func test_custom_presentation_filter_receives_host_context() {
-        enum PresentedModal: UniqueModalInfoKey {}
-
-        final class ParentController: UIViewController, ModalHost {
-            func setNeedsModalUpdate() {}
-        }
-
-        var hosts: [UIViewController] = []
-
-        let modalScreen = ModalContainer(
-            base: EmptyScreen(),
-            modals: [
-                Modal(
-                    key: "presented-modal",
-                    style: FullScreenModalStyle(),
-                    info: .empty().setting(uniqueKey: PresentedModal.self),
-                    screen: EmptyScreen()
-                ),
-                Modal(
-                    key: "forwarded-modal",
-                    style: FullScreenModalStyle(),
-                    info: .empty(),
-                    screen: EmptyScreen()
-                ),
-            ]
-        )
-
-        let parent = ParentController()
-
-        let child = ModalHostContainer.ViewController(
-            screen: .init(
-                content: modalScreen,
-                toastContainerStyle: .fixture,
-                presentationFilter: ModalPresentationFilter(
-                    identifier: "custom",
-                    presentsModalLocally: { modal, context in
-                        hosts.append(context.host)
-                        return modal.info.contains(PresentedModal.self)
-                    },
-                    presentsToastLocally: { _, _ in false }
-                )
-            ),
-            environment: .empty
-        )
-
-        parent.addChild(child)
-        child.view.layoutIfNeeded()
-
-        let aggregated = child.aggregateModals().modals
-        XCTAssertEqual(aggregated.count, 1)
-        XCTAssertFalse(aggregated.contains { $0.info.contains(PresentedModal.self) })
-        XCTAssertEqual(child.modalPresentationController.presentedViewControllers.count, 1)
-
-        XCTAssertFalse(hosts.isEmpty)
-        XCTAssertTrue(hosts.allSatisfy { $0 === child })
-    }
-
     func test_attaching_forwarding_host_invalidates_ancestor_for_existing_toast() {
         let innerHost = makeToastHost()
         let outerHost = makeToastHost()
@@ -705,13 +648,17 @@ class ModalHostContainerTests: XCTestCase {
     }
 
     func test_window_entry_reapplies_filter_after_off_window_layout() {
+        var hostIdentifiers: Set<ObjectIdentifier> = []
         let host = ModalHostContainer.ViewController(
             screen: .init(
                 content: EmptyScreen(),
                 toastContainerStyle: .fixture,
                 presentationFilter: ModalPresentationFilter(
                     identifier: "window",
-                    presentsModalLocally: { _, context in context.host.viewIfLoaded?.window == nil },
+                    presentsModalLocally: { _, context in
+                        hostIdentifiers.insert(ObjectIdentifier(context.host))
+                        return context.host.viewIfLoaded?.window == nil
+                    },
                     presentsToastLocally: { _, context in context.host.viewIfLoaded?.window == nil }
                 )
             ),
@@ -735,6 +682,8 @@ class ModalHostContainerTests: XCTestCase {
             XCTAssertTrue(host.modalPresentationController.presentedViewControllers.isEmpty)
             XCTAssertEqual(superHost.modalPresentationController.presentedViewControllers, [modal])
         }
+
+        XCTAssertEqual(hostIdentifiers, [ObjectIdentifier(host)])
     }
 
     private func makeToastHost(
