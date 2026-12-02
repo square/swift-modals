@@ -281,6 +281,8 @@ public final class ModalHostContainerViewController: UIViewController, ModalHost
             // Its view still leaves the window, so invalidate the ancestor cached while attached.
             clearForwardingAncestorModalHost()
         } else {
+            // Window attachment can change the filter result even when the ancestor is unchanged.
+            // Refresh local presentations as well as the ancestor's forwarded list.
             setNeedsModalUpdate()
         }
     }

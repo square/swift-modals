@@ -6,6 +6,7 @@ public struct ModalPresentationFilter {
     /// Information about the host that is applying a filter.
     public struct Context {
         /// The view controller of the modal host that is applying the filter.
+        /// The same host is supplied when selecting local presentations and presentations to forward to an ancestor.
         ///
         /// A filter can use the host's position in the view controller hierarchy to decide where a modal presents.
         /// The host applies the filter again when its view enters or leaves a window.
@@ -34,6 +35,9 @@ public struct ModalPresentationFilter {
 
     /// Creates a filter that decides which modals and toasts a host presents locally. The host forwards the rest to
     /// its nearest ancestor host. A host without an ancestor host presents everything locally.
+    ///
+    /// The host evaluates the closures separately for local and forwarded presentations. They can run more than
+    /// once per update and must return consistent results while the input and host state remain unchanged.
     ///
     /// - Parameters:
     ///   - identifier: A unique identifier for the filter. When a host's filter identifier changes, the host

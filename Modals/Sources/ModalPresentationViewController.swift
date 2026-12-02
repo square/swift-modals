@@ -237,8 +237,10 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
 
     /// Update the list of modals being presented.
     ///
-    /// New modals will begin their enter transition, removed modals with begin their outgoing
+    /// New modals will begin their enter transition, removed modals will begin their outgoing
     /// transition, and changed modals will be updated.
+    /// If a removed modal returns before its exit completes, its existing presentation is reused and its exit is
+    /// reversed.
     public func update(modals: [PresentableModal]) {
         let oldTopPresentation = topmostPresentation
 
@@ -275,10 +277,13 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
 
                 let content = oldPresentation.viewController
                 if content.parent !== oldPresentation.containerViewController {
+                    // Filtering can move the content to another host while this presentation is retained.
+                    // Detach both the view and controller before restoring containment here.
                     content.willMove(toParent: nil)
                     content.view.removeFromSuperview()
                     content.removeFromParent()
                     oldPresentation.containerViewController.addChild(content)
+                    // Keep the inset fill above the content.
                     oldPresentation.clippingView.insertSubview(content.view, at: 0)
                     oldPresentation.clippingView.setNeedsLayout()
                     oldPresentation.clippingView.layoutIfNeeded()
@@ -325,8 +330,10 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
         // Update our state to reflect the modals post-update.
         allPresentations = newPresentations
 
+        // Return after updating the list so transition contexts use the current presentation stack.
         for presentation in returningPresentations {
             transitionIn(presentation: presentation)
+            // Balance the pending containment removal started by transitionOut.
             presentation.containerViewController.didMove(toParent: self)
         }
 
@@ -1996,6 +2003,9 @@ extension ModalPresentationViewController {
         let onDidPresent: (() -> Void)?
 
         var style: ModalPresentationStyle
+
+        /// Whether the exit removes a modal that left the requested list. Interactive dismissal finishes before
+        /// that list changes, so its exit must not be reversed by a modal update.
         var removesAfterExit = false
 
         /// Whether `style` was replaced by a modal update since the presentation was last laid out.
