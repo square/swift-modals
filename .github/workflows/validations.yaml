@@ -23,11 +23,11 @@ jobs:
         # SnapshotTests
 
     steps:
-    - uses: actions/checkout@v4
-    - uses: jdx/mise-action@5083fe46898c414b2475087cc79da59e7da859e8
+    - uses: actions/checkout@v4.4.0
+    - uses: jdx/mise-action@v2.1.11
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd
+    - uses: maxim-lobanov/setup-xcode@v1.6.0
       with:
         xcode-version: ${{ env.XCODE_VERSION }}
 
@@ -41,11 +41,11 @@ jobs:
     runs-on: macos-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - uses: jdx/mise-action@5083fe46898c414b2475087cc79da59e7da859e8
+    - uses: actions/checkout@v4.4.0
+    - uses: jdx/mise-action@v2.1.11
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd
+    - uses: maxim-lobanov/setup-xcode@v1.6.0
       with:
         xcode-version: ${{ env.XCODE_VERSION }}
 
@@ -59,8 +59,8 @@ jobs:
     runs-on: macos-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - uses: jdx/mise-action@5083fe46898c414b2475087cc79da59e7da859e8
+    - uses: actions/checkout@v4.4.0
+    - uses: jdx/mise-action@v2.1.11
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
