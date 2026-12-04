@@ -41,6 +41,33 @@ struct ContentInsetsTests {
         try expectImage(of: clipping, background: .blue, contentColor: .green, contentFrame: content.frame)
     }
 
+    /// A former owner's exit layout must preserve the new owner's content frame and its own fill geometry.
+    @Test
+    func `A former clipping view keeps its viewport after the content moves`() throws {
+        let content = UIView()
+        let former = ClippingView(content: content)
+        former.frame = bounds
+        former.contentInsets = UIEdgeInsets(top: 10, left: 15, bottom: 20, right: 25)
+        former.contentInsetsFillColor = .blue
+        former.layoutIfNeeded()
+        let fill = try #require(former.subviews.last as? InsetFillView)
+
+        // Different bounds and insets make a stale frame write from the former owner observable.
+        let current = ClippingView(content: content)
+        current.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+        current.contentInsets = UIEdgeInsets(top: 20, left: 25, bottom: 30, right: 35)
+        current.layoutIfNeeded()
+
+        // Simulate another layout of the former owner while its exit is still running.
+        former.bounds.size = CGSize(width: 100, height: 150)
+        former.setNeedsLayout()
+        former.layoutIfNeeded()
+
+        #expect(content.frame == current.bounds.inset(by: current.contentInsets))
+        #expect(fill.frame == former.bounds)
+        #expect(fill.viewport == former.bounds.inset(by: former.contentInsets))
+    }
+
     @Test
     func `Occlusion strips keep their edge when the inset moves to the other side`() throws {
         let fill = InsetFillView(frame: bounds)
