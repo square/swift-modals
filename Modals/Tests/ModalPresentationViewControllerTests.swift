@@ -172,6 +172,8 @@ final class ModalPresentationViewControllerTests: XCTestCase {
     private func assertContentIsRestored(startsExit: Bool) throws {
         let subject = ModalPresentationViewController(content: UIViewController())
         let otherHost = ModalPresentationViewController(content: UIViewController())
+        let handler = TestLogHandler()
+        subject.logger = Logger(label: ModalsLogging.defaultLoggerLabel, handler)
         let modal = PresentableModal(
             viewController: UIViewController(),
             presentationStyle: TestFullScreenStyle(
@@ -205,6 +207,15 @@ final class ModalPresentationViewControllerTests: XCTestCase {
 
             // Reuse the original presentation and restore its content below the inset fill.
             subject.update(modals: [modal])
+            XCTAssertEqual(
+                handler.logs.filter { $0.message.description == "Restoring modal content from another presenter" }
+                    .map(\.metadata),
+                [[
+                    "modalViewController": "\(modal.viewController)",
+                    "previousPresenterViewController": "\(otherHost)",
+                    "presenterViewController": "\(subject)",
+                ]]
+            )
             XCTAssertEqual(subject.presentedViewControllers, [modal.viewController])
             let fill = try XCTUnwrap(presentation.clippingView.subviews.last as? InsetFillView)
             XCTAssertEqual(presentation.clippingView.subviews, [modal.viewController.view, fill])

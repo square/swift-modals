@@ -12,10 +12,10 @@ public struct ModalPresentationFilter {
         /// The host applies the filter again when its view enters or leaves a window.
         /// If that decision depends on state outside of the modal, call ``ModalHost/setNeedsModalUpdate()`` on the
         /// host when the state changes, so that the host applies the filter again.
-        public let host: UIViewController
+        public let host: UIViewController & ModalHost
 
         @_spi(ModalsImplementation)
-        public init(host: UIViewController) {
+        public init(host: UIViewController & ModalHost) {
             self.host = host
         }
     }
@@ -27,17 +27,21 @@ public struct ModalPresentationFilter {
 
     /// `true` if the modal should be presented locally and `false` if it should be forwarded
     /// to an ancestor.
-    let modalPredicate: (PresentableModal, Context) -> Bool
+    let modalPredicate: @MainActor (PresentableModal, Context) -> Bool
 
     /// `true` if a toast should be presented locally and `false` if it should be forwarded
     /// to an ancestor.
-    let toastPredicate: (PresentableToast, Context) -> Bool
+    let toastPredicate: @MainActor (PresentableToast, Context) -> Bool
 
     /// Creates a filter that decides which modals and toasts a host presents locally. The host forwards the rest to
     /// its nearest ancestor host. A host without an ancestor host presents everything locally.
     ///
     /// The host evaluates the closures separately for local and forwarded presentations. They can run more than
     /// once per update and must return consistent results while the input and host state remain unchanged.
+    /// The host evaluates both closures on the main actor.
+    ///
+    /// Test a custom filter by installing it in a ``ModalHostContainerViewController`` with an ancestor host and
+    /// checking where its modals are presented. Context construction and direct evaluation are implementation APIs.
     ///
     /// - Parameters:
     ///   - identifier: A unique identifier for the filter. When a host's filter identifier changes, the host
@@ -48,8 +52,8 @@ public struct ModalPresentationFilter {
     ///     forward the toast to its ancestor host.
     public init(
         identifier: AnyHashable,
-        presentsModalLocally: @escaping (PresentableModal, Context) -> Bool,
-        presentsToastLocally: @escaping (PresentableToast, Context) -> Bool
+        presentsModalLocally: @escaping @MainActor (PresentableModal, Context) -> Bool,
+        presentsToastLocally: @escaping @MainActor (PresentableToast, Context) -> Bool
     ) {
         self.identifier = identifier
         modalPredicate = presentsModalLocally
@@ -57,6 +61,7 @@ public struct ModalPresentationFilter {
     }
 
     @_spi(ModalsImplementation)
+    @MainActor
     public func presentedLocally(_ list: ModalList, in context: Context) -> ModalList {
         ModalList(
             modals: list.modals.filter { modalPredicate($0, context) },
@@ -66,6 +71,7 @@ public struct ModalPresentationFilter {
     }
 
     @_spi(ModalsImplementation)
+    @MainActor
     public func presentedByAncestor(_ list: ModalList, in context: Context) -> ModalList {
         ModalList(
             modals: list.modals.filter { !modalPredicate($0, context) },

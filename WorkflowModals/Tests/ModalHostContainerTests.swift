@@ -690,6 +690,34 @@ class ModalHostContainerTests: XCTestCase {
         XCTAssertEqual(hostIdentifiers, [ObjectIdentifier(host)])
     }
 
+    func test_unfiltered_host_restores_modals_after_off_window_layout() throws {
+        let host = ModalHostContainer.ViewController(
+            screen: .init(
+                content: ModalContainer(
+                    base: EmptyScreen(),
+                    modals: [Modal(key: "modal", style: FullScreenModalStyle(), content: EmptyScreen())]
+                ),
+                toastContainerStyle: .fixture,
+                shouldPassthroughToasts: false
+            ),
+            environment: .empty
+        )
+
+        try show(vc: host) { host in
+            host.view.layoutIfNeeded()
+            let modal = try XCTUnwrap(host.modalPresentationController.presentedViewControllers.first)
+            let superview = try XCTUnwrap(host.view.superview)
+
+            host.view.removeFromSuperview()
+            host.view.layoutIfNeeded()
+            XCTAssertTrue(host.modalPresentationController.presentedViewControllers.isEmpty)
+
+            superview.addSubview(host.view)
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(host.modalPresentationController.presentedViewControllers, [modal])
+        }
+    }
+
     private func makeToastHost(
         shouldPassthroughToasts: Bool = true
     ) -> ModalHostContainer<EmptyScreen>.ViewController {

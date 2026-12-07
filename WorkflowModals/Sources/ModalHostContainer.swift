@@ -356,7 +356,7 @@ extension ModalHostContainer: Screen where Content: Screen {
                 // Its view still leaves the window, so invalidate the ancestor cached while attached.
                 clearForwardingAncestorModalHost()
             } else {
-                // Window attachment can change the filter result even when the ancestor is unchanged.
+                // Window attachment can change descendant modal lists, even without a presentation filter.
                 // Refresh local presentations as well as the ancestor's forwarded list.
                 setNeedsModalUpdate()
             }

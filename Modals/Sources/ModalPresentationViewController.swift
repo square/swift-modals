@@ -277,6 +277,14 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
 
                 let content = oldPresentation.viewController
                 if content.parent !== oldPresentation.containerViewController {
+                    logger.info(
+                        "Restoring modal content from another presenter",
+                        metadata: [
+                            "modalViewController": "\(content)",
+                            "previousPresenterViewController": "\(content.parent?.parent.map { "\($0)" } ?? "none")",
+                            "presenterViewController": "\(self)",
+                        ]
+                    )
                     // Filtering can move the content to another host while this presentation is retained.
                     // Detach both the view and controller before restoring containment here.
                     content.willMove(toParent: nil)
