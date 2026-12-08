@@ -135,8 +135,8 @@ public struct PopoverModalStyle: ModalPresentationStyle {
         // and has room for padding on the edges..
         let maxSize = context.containerSize
             .subtracting(insets: context.containerSafeAreaInsets)
-            .subtracting(insets:
-                UIEdgeInsets(
+            .subtracting(
+                insets: UIEdgeInsets(
                     top: stylesheet.verticalAnchorSpacing,
                     left: stylesheet.horizontalAnchorSpacing,
                     bottom: stylesheet.verticalAnchorSpacing,
@@ -196,15 +196,19 @@ public struct PopoverModalStyle: ModalPresentationStyle {
         // Next, adjust our x and y so the modal is on-screen and inset by padding.
         let origin = CGPoint(
             x: x.lowerBounded(by: containerSafeAreaInsets.left + stylesheet.horizontalAnchorSpacing)
-                .upperBounded(by: containerSize.width
-                    - size.width
-                    - containerSafeAreaInsets.right
-                    - stylesheet.horizontalAnchorSpacing),
+                .upperBounded(
+                    by: containerSize.width
+                        - size.width
+                        - containerSafeAreaInsets.right
+                        - stylesheet.horizontalAnchorSpacing
+                ),
             y: y.lowerBounded(by: containerSafeAreaInsets.top + stylesheet.verticalAnchorSpacing)
-                .upperBounded(by: containerSize.height
-                    - size.height
-                    - containerSafeAreaInsets.bottom
-                    - stylesheet.verticalAnchorSpacing)
+                .upperBounded(
+                    by: containerSize.height
+                        - size.height
+                        - containerSafeAreaInsets.bottom
+                        - stylesheet.verticalAnchorSpacing
+                )
         )
 
         // This is our best frame based on the ideal positioning, then moved on-screen.

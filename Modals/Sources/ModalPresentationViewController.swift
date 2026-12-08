@@ -587,8 +587,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             let shouldInsert =
                 // This is a net new decoration, add it.
                 index >= presentation.decorationViews.count
-                // This decoration should replace one at this position previously.
-                || !decoration.canUpdate(presentation.decorationViews[index])
+                    // This decoration should replace one at this position previously.
+                    || !decoration.canUpdate(presentation.decorationViews[index])
 
             if shouldInsert {
                 let view = decoration.build()
