@@ -223,7 +223,10 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             }
         }
 
-        return Presentation(
+        // Find the other presenter's presentation before the new container takes the content from it.
+        let continuedPresentation = continuablePresentation(of: modal.viewController)
+
+        let presentation = Presentation(
             viewController: modal.viewController,
             onDidPresent: modal.onDidPresent,
             style: style,
@@ -233,6 +236,48 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             presentationView: presentationView,
             accessibilityDismissal: accessibilityDismissal
         )
+
+        if let (presenter, continued) = continuedPresentation {
+            logger.info(
+                "Continuing modal presentation from another presenter",
+                metadata: [
+                    "modalViewController": "\(modal.viewController)",
+                    "previousPresenterViewController": "\(presenter)",
+                    "presenterViewController": "\(self)",
+                ]
+            )
+            // The modal is already on screen, so it appears here without replaying its entrance.
+            presentation.hasCompletedEntry = true
+            presenter.removeWithoutTransition(presentation: continued)
+        }
+
+        return presentation
+    }
+
+    /// Returns another presenter's presentation of `viewController` if this presenter can take it over without
+    /// transitions. Filtering can move a modal between hosts, for example when a size change changes its style.
+    private func continuablePresentation(
+        of viewController: UIViewController
+    ) -> (presenter: ModalPresentationViewController, presentation: Presentation)? {
+        guard let container = viewController.parent as? ContainerViewController,
+              let presenter = container.parent as? ModalPresentationViewController,
+              let presentation = presenter.allPresentations.presentation(for: viewController),
+              presentation.containerViewController === container,
+              presentation.canContinueInAnotherPresenter
+        else {
+            return nil
+        }
+
+        return (presenter, presentation)
+    }
+
+    /// Removes a presentation whose modal another presenter has taken over.
+    private func removeWithoutTransition(presentation: Presentation) {
+        // An exit has already started containment removal.
+        if case .exiting = presentation.transitionState {} else {
+            presentation.containerViewController.willMove(toParent: nil)
+        }
+        remove(presentation: presentation)
     }
 
     /// Update the list of modals being presented.
@@ -240,7 +285,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
     /// New modals will begin their enter transition, removed modals will begin their outgoing
     /// transition, and changed modals will be updated.
     /// If a removed modal returns before its exit completes, its existing presentation is reused and its exit is
-    /// reversed.
+    /// reversed. A new modal whose entrance has completed in another presenter is taken over from that presenter
+    /// without an enter transition.
     public func update(modals: [PresentableModal]) {
         let oldTopPresentation = topmostPresentation
 
@@ -398,7 +444,7 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                         fromViewController: fromViewController,
                         toViewController: presentation.viewController,
                         transitionState: .entering,
-                        animated: true
+                        animated: !presentation.hasCompletedEntry
                     )
                 )
 
@@ -414,6 +460,9 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             // Present new modals
 
             switch presentation.transitionState {
+            case .pending where presentation.hasCompletedEntry:
+                presentWithoutTransition(presentation: presentation)
+
             case .pending:
                 setUpTransitionIn(presentation: presentation)
                 transitionIn(presentation: presentation)
@@ -870,6 +919,17 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
 
     }
 
+    /// Shows a modal that another presenter has already presented in its displayed state.
+    private func presentWithoutTransition(presentation: Presentation) {
+        UIView.performWithoutAnimation {
+            // As in an entrance, the first layout computes the frame before the modal has a current frame.
+            layout(presentation: presentation, isInteractive: false)
+            presentation.transitionState = .presented
+            // A presented layout also applies rounded corners and the shadow.
+            layout(presentation: presentation, isInteractive: false)
+        }
+    }
+
     func transitionIn(presentation: Presentation) {
         let context = presentationContext(for: presentation, isInteractive: false)
         let displayValues = presentation.style.displayValues(for: context)
@@ -944,6 +1004,7 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             )
 
             postAccessibilityScreenChangedNotification()
+            presentation.hasCompletedEntry = true
             presentation.onDidPresent?()
         }
 
@@ -2015,6 +2076,35 @@ extension ModalPresentationViewController {
         /// Whether the exit removes a modal that left the requested list. Interactive dismissal finishes before
         /// that list changes, so its exit must not be reversed by a modal update.
         var removesAfterExit = false
+
+        /// Whether the modal's entrance has completed, in this presenter or in one it took the modal over from.
+        /// Later states, such as a size transition or an exit, don't show whether an entrance they interrupted had
+        /// finished.
+        var hasCompletedEntry = false
+
+        /// Whether another presenter can take over this modal without replaying its entrance.
+        ///
+        /// A finished modal can move while it's displayed, or while it exits because filtering moved it out of this
+        /// presenter. A user's dismissal must finish here so that its callback runs.
+        var canContinueInAnotherPresenter: Bool {
+            guard hasCompletedEntry else { return false }
+
+            switch transitionState {
+            case .presented,
+                 .transitioningSize,
+                 .adaptingToKeyboard,
+                 .pendingExit:
+                return true
+            case .exiting:
+                return removesAfterExit
+            case .pending,
+                 .entering,
+                 .interactiveDismiss,
+                 .interactiveInverse,
+                 .pendingRemoval:
+                return false
+            }
+        }
 
         /// Whether `style` was replaced by a modal update since the presentation was last laid out.
         var needsLayoutWithReplacedStyle = false

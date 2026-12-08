@@ -132,6 +132,8 @@ The modal and toast predicates run on the main actor. Their context identifies t
 
 The host applies its filter again when its view enters or leaves a window. If a predicate reads other state, the owner of that state must call `setNeedsModalUpdate()` on each affected host after the state changes. For example, after a container moves its controls between a horizontal bar and a sidebar, it must invalidate each nested host whose filter reads that placement. The host then updates its local presentations and notifies the ancestor that receives forwarded presentations.
 
+When a filter moves a modal that has finished its entrance to another host, the new host shows the modal in place. The modal does not replay its enter transition, and its `onDidPresent` callback is not called again. The previous host removes its presentation without an exit transition. A modal that moves during its entrance enters again in the new host.
+
 ### Test a custom filter
 
 Test a filter through the public hosting API:

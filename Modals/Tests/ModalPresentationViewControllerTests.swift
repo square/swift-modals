@@ -188,9 +188,10 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         try show(vc: subject) { subject in
             subject.update(modals: [modal])
             let presentation = try XCTUnwrap(subject.topmostPresentation)
+            // The other host takes over a finished entrance and removes this presentation. Keep the entrance running
+            // so that the other host enters the modal again and this presentation stays retained.
             let entrance = try XCTUnwrap(presentation.transitionState.animator)
-            entrance.stopAnimation(false)
-            entrance.finishAnimation(at: .end)
+            entrance.pauseAnimation()
 
             if startsExit {
                 // Keep the original container alive until the modal is requested again.
@@ -233,6 +234,199 @@ final class ModalPresentationViewControllerTests: XCTestCase {
             XCTAssertTrue(modal.viewController.view.isDescendant(of: subject.view))
             XCTAssertNotNil(modal.viewController.view.window)
         }
+    }
+
+    // MARK: - Host transfer
+
+    /// A presented modal must move to another host without replaying its entrance when the old host updates first.
+    func test_transfer_after_source_update_continues_presentation() throws {
+        try assertTransferContinuesPresentation(sourceUpdatesFirst: true)
+    }
+
+    /// A presented modal must move to another host without replaying its entrance when the new host updates first.
+    func test_transfer_before_source_update_continues_presentation() throws {
+        try assertTransferContinuesPresentation(sourceUpdatesFirst: false)
+    }
+
+    /// Moves a presented modal from an outer host to a nested host, as when a size change turns a full-screen modal
+    /// that a tab forwarded to the root back into one that the tab presents.
+    private func assertTransferContinuesPresentation(sourceUpdatesFirst: Bool) throws {
+        let inner = ModalPresentationViewController(content: UIViewController())
+        let outer = ModalPresentationViewController(content: inner)
+        let handler = TestLogHandler()
+        inner.logger = Logger(label: ModalsLogging.defaultLoggerLabel, handler)
+        var presentCount = 0
+        let modal = modal(for: AppearanceRecordingViewController(), onDidPresent: { presentCount += 1 })
+
+        try show(vc: outer) { outer in
+            outer.update(modals: [modal])
+            try finishTransition(of: XCTUnwrap(outer.topmostPresentation))
+            XCTAssertEqual(presentCount, 1)
+
+            if sourceUpdatesFirst {
+                // Start the old host's exit before the new host asks for the modal.
+                outer.update(modals: [])
+                inner.update(modals: [modal])
+            } else {
+                inner.update(modals: [modal])
+                outer.update(modals: [])
+            }
+
+            // The old host drops its presentation, including the exit's container, overlay, and decorations.
+            XCTAssertEqual(outer.view.subviews, [inner.view])
+            try assertPresentsWithoutTransition(modal, in: inner)
+            XCTAssertEqual(presentCount, 1)
+            XCTAssertEqual(
+                handler.logs.filter { $0.message.description == "Continuing modal presentation from another presenter" }
+                    .map(\.metadata),
+                [[
+                    "modalViewController": "\(modal.viewController)",
+                    "previousPresenterViewController": "\(outer)",
+                    "presenterViewController": "\(inner)",
+                ]]
+            )
+            let transition = try XCTUnwrap(handler.logs.compactMap {
+                $0.metadata.flatMap(ModalPresentationWillTransitionLogEvent.init(metadata:))
+            }.last)
+            XCTAssertFalse(transition.animated)
+        }
+    }
+
+    /// Repeated size changes must keep one presentation of the modal without replaying its entrance.
+    func test_rapid_back_and_forth_transfer_continues_presentation() throws {
+        let inner = ModalPresentationViewController(content: UIViewController())
+        let outer = ModalPresentationViewController(content: inner)
+        var presentCount = 0
+        let modal = modal(for: AppearanceRecordingViewController(), onDidPresent: { presentCount += 1 })
+
+        try show(vc: outer) { outer in
+            outer.update(modals: [modal])
+            try finishTransition(of: XCTUnwrap(outer.topmostPresentation))
+
+            // Each move happens before any animation could run.
+            inner.update(modals: [modal])
+            outer.update(modals: [])
+            outer.update(modals: [modal])
+            inner.update(modals: [])
+            inner.update(modals: [modal])
+            outer.update(modals: [])
+
+            XCTAssertEqual(outer.view.subviews, [inner.view])
+            try assertPresentsWithoutTransition(modal, in: inner)
+            XCTAssertEqual(presentCount, 1)
+        }
+    }
+
+    /// A first presentation must still animate in and call its completion once.
+    func test_initial_presentation_still_enters() throws {
+        let subject = ModalPresentationViewController(content: UIViewController())
+        var presentCount = 0
+        let modal = modal(for: UIViewController(), onDidPresent: { presentCount += 1 })
+
+        try show(vc: subject) { subject in
+            subject.update(modals: [modal])
+            let presentation = try XCTUnwrap(subject.topmostPresentation)
+            guard case .entering = presentation.transitionState else {
+                return XCTFail("Expected an entrance, found \(presentation.transitionState)")
+            }
+            XCTAssertEqual(presentCount, 0)
+
+            try finishTransition(of: presentation)
+            XCTAssertEqual(presentCount, 1)
+        }
+    }
+
+    /// A modal that moves during its entrance must enter again in the new host and complete presentation once.
+    func test_transfer_during_entrance_enters_again() throws {
+        let inner = ModalPresentationViewController(content: UIViewController())
+        let outer = ModalPresentationViewController(content: inner)
+        var presentCount = 0
+        let modal = modal(for: UIViewController(), onDidPresent: { presentCount += 1 })
+
+        try show(vc: outer) { outer in
+            outer.update(modals: [modal])
+            // The old host's update interrupts its entrance before the new host asks for the modal.
+            outer.update(modals: [])
+            inner.update(modals: [modal])
+
+            let presentation = try XCTUnwrap(inner.topmostPresentation)
+            guard case .entering = presentation.transitionState else {
+                return XCTFail("Expected an entrance, found \(presentation.transitionState)")
+            }
+            try finishTransition(of: presentation)
+            XCTAssertEqual(presentCount, 1)
+        }
+    }
+
+    /// A modal taken over from a host outside the window, such as a hidden tab, must appear in the new host.
+    func test_transfer_from_off_window_host_appears_without_entrance() throws {
+        let source = ModalPresentationViewController(content: UIViewController())
+        let subject = ModalPresentationViewController(content: UIViewController())
+        let content = AppearanceRecordingViewController()
+        var presentCount = 0
+        let modal = modal(for: content, onDidPresent: { presentCount += 1 })
+
+        source.loadViewIfNeeded()
+        source.update(modals: [modal])
+        try finishTransition(of: XCTUnwrap(source.topmostPresentation))
+        XCTAssertEqual(content.events, [])
+
+        try show(vc: subject) { subject in
+            subject.update(modals: [modal])
+
+            XCTAssertFalse(source.hasModals)
+            try assertPresentsWithoutTransition(modal, in: subject)
+            XCTAssertEqual(content.events, [.willAppear, .didAppear])
+            XCTAssertEqual(presentCount, 1)
+        }
+    }
+
+    /// A modal taken over from another host must still exit and disappear when it's dismissed.
+    func test_dismissal_after_transfer_exits() throws {
+        let inner = ModalPresentationViewController(content: UIViewController())
+        let outer = ModalPresentationViewController(content: inner)
+        let content = AppearanceRecordingViewController()
+        let modal = modal(for: content)
+
+        try show(vc: outer) { outer in
+            outer.update(modals: [modal])
+            try finishTransition(of: XCTUnwrap(outer.topmostPresentation))
+            inner.update(modals: [modal])
+            outer.update(modals: [])
+            let presentation = try XCTUnwrap(inner.topmostPresentation)
+            content.events = []
+
+            inner.update(modals: [])
+            guard case .exiting = presentation.transitionState else {
+                return XCTFail("Expected an exit, found \(presentation.transitionState)")
+            }
+            try finishTransition(of: presentation)
+
+            XCTAssertFalse(inner.hasModals)
+            XCTAssertNil(content.view.window)
+            XCTAssertEqual(content.events, [.willDisappear, .didDisappear])
+        }
+    }
+
+    private func assertPresentsWithoutTransition(
+        _ modal: PresentableModal,
+        in presenter: ModalPresentationViewController,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let presentation = try XCTUnwrap(presenter.topmostPresentation, file: file, line: line)
+        // The first subview is the presenter's content.
+        XCTAssertEqual(Array(presenter.view.subviews.dropFirst()), [presentation.containerView], file: file, line: line)
+        XCTAssertEqual(presentation.transitionState, .presented, file: file, line: line)
+        XCTAssertTrue(modal.viewController.parent === presentation.containerViewController, file: file, line: line)
+        XCTAssertEqual(presentation.presentationView.frame, presenter.view.bounds, file: file, line: line)
+        XCTAssertNotNil(modal.viewController.view.window, file: file, line: line)
+    }
+
+    private func finishTransition(of presentation: ModalPresentationViewController.Presentation) throws {
+        let animator = try XCTUnwrap(presentation.transitionState.animator)
+        animator.stopAnimation(false)
+        animator.finishAnimation(at: .end)
     }
 
     // MARK: - Accessibility
@@ -295,12 +489,43 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         window.isHidden = true
     }
 
-    func modal(for vc: UIViewController) -> PresentableModal {
+    func modal(for vc: UIViewController, onDidPresent: (() -> Void)? = nil) -> PresentableModal {
         PresentableModal(
             viewController: vc,
             presentationStyle: TestFullScreenStyle(),
             info: .empty(),
-            onDidPresent: nil
+            onDidPresent: onDidPresent
         )
+    }
+}
+
+private final class AppearanceRecordingViewController: UIViewController {
+    enum Event {
+        case willAppear
+        case didAppear
+        case willDisappear
+        case didDisappear
+    }
+
+    var events: [Event] = []
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        events.append(.willAppear)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        events.append(.didAppear)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        events.append(.willDisappear)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        events.append(.didDisappear)
     }
 }
