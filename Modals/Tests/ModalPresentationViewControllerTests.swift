@@ -256,12 +256,14 @@ final class ModalPresentationViewControllerTests: XCTestCase {
         let handler = TestLogHandler()
         inner.logger = Logger(label: ModalsLogging.defaultLoggerLabel, handler)
         var presentCount = 0
-        let modal = modal(for: AppearanceRecordingViewController(), onDidPresent: { presentCount += 1 })
+        let content = AppearanceRecordingViewController()
+        let modal = modal(for: content, onDidPresent: { presentCount += 1 })
 
         try show(vc: outer) { outer in
             outer.update(modals: [modal])
             try finishTransition(of: XCTUnwrap(outer.topmostPresentation))
             XCTAssertEqual(presentCount, 1)
+            content.events = []
 
             if sourceUpdatesFirst {
                 // Start the old host's exit before the new host asks for the modal.
@@ -276,6 +278,11 @@ final class ModalPresentationViewControllerTests: XCTestCase {
             XCTAssertEqual(outer.view.subviews, [inner.view])
             try assertPresentsWithoutTransition(modal, in: inner)
             XCTAssertEqual(presentCount, 1)
+
+            // UIKit delivers a disappearance caused by a view leaving its window after the next commit. The content
+            // must end up appeared, or UIKit stops updating it, for example its safe area.
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            XCTAssertEqual(content.events, [.willDisappear, .didDisappear, .willAppear, .didAppear])
             XCTAssertEqual(
                 handler.logs.filter { $0.message.description == "Continuing modal presentation from another presenter" }
                     .map(\.metadata),

@@ -223,8 +223,21 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             }
         }
 
-        // Find the other presenter's presentation before the new container takes the content from it.
+        // Remove the other presenter's presentation before the new container takes the content from it. The content
+        // then disappears there before its view leaves the window. Otherwise UIKit queues that disappearance until
+        // after the next commit, which is after the content appears here.
         let continuedPresentation = continuablePresentation(of: modal.viewController)
+        if let (presenter, continued) = continuedPresentation {
+            logger.info(
+                "Continuing modal presentation from another presenter",
+                metadata: [
+                    "modalViewController": "\(modal.viewController)",
+                    "previousPresenterViewController": "\(presenter)",
+                    "presenterViewController": "\(self)",
+                ]
+            )
+            presenter.removeWithoutTransition(presentation: continued)
+        }
 
         let presentation = Presentation(
             viewController: modal.viewController,
@@ -237,19 +250,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             accessibilityDismissal: accessibilityDismissal
         )
 
-        if let (presenter, continued) = continuedPresentation {
-            logger.info(
-                "Continuing modal presentation from another presenter",
-                metadata: [
-                    "modalViewController": "\(modal.viewController)",
-                    "previousPresenterViewController": "\(presenter)",
-                    "presenterViewController": "\(self)",
-                ]
-            )
-            // The modal is already on screen, so it appears here without replaying its entrance.
-            presentation.hasCompletedEntry = true
-            presenter.removeWithoutTransition(presentation: continued)
-        }
+        // The modal is already on screen, so it appears here without replaying its entrance.
+        presentation.hasCompletedEntry = continuedPresentation != nil
 
         return presentation
     }
@@ -1142,7 +1144,9 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
                 )
             }, completion: { _ in
                 switch presentation.transitionState {
-                case .exiting: break
+                // A presentation can be removed during the transition, for example when another presenter takes over
+                // its modal.
+                case .exiting, .pendingRemoval: break
                 default: presentation.transitionState = .presented
                 }
             })
