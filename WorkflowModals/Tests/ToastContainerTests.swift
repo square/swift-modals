@@ -1,10 +1,8 @@
 import Modals
 import TestingSupport
+@_spi(WorkflowModalsImplementation) import WorkflowModals
 import WorkflowUI
 import XCTest
-
-@_spi(WorkflowModalsImplementation) import WorkflowModals
-
 
 class ToastContainerTests: XCTestCase {
 

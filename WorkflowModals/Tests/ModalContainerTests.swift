@@ -1,9 +1,9 @@
 import Modals
 import TestingSupport
 import ViewEnvironment
+@_spi(WorkflowModalsImplementation) import WorkflowModals
 import WorkflowUI
 import XCTest
-@_spi(WorkflowModalsImplementation) import WorkflowModals
 
 final class ModalContainerTests: XCTestCase {
 
