@@ -126,6 +126,69 @@ final class ModalHostContainerViewControllerTests: XCTestCase {
         }
     }
 
+    /// Window entry must recheck routing after an off-window layout has consumed the pending local update.
+    func test_window_entry_reapplies_filter_after_off_window_layout() {
+        var hostIdentifiers: Set<ObjectIdentifier> = []
+        let content = UIViewController()
+        let modal = UIViewController()
+        let host = ModalHostContainerViewController(
+            content: content,
+            toastContainerStyle: .fixture,
+            presentationFilter: ModalPresentationFilter(
+                identifier: "window",
+                presentsModalLocally: { _, context in
+                    hostIdentifiers.insert(ObjectIdentifier(context.host))
+                    return context.host.viewIfLoaded?.window == nil
+                },
+                presentsToastLocally: { _, context in context.host.viewIfLoaded?.window == nil }
+            )
+        )
+        let superHost = ModalHostContainerViewController(content: host)
+        let lifetime = content.modalPresenter.present(modal, style: .testFull())
+        defer { lifetime.dismiss() }
+
+        // Cache the ancestor and consume the local update while the host is outside a window.
+        host.setNeedsModalUpdate()
+        host.view.layoutIfNeeded()
+        XCTAssertEqual(host.modalPresentation.presentedViewControllers, [modal])
+
+        // Entering the window changes routing without changing the filter or ancestor.
+        show(vc: superHost) { superHost in
+            superHost.view.layoutIfNeeded()
+            host.view.layoutIfNeeded()
+            superHost.view.layoutIfNeeded()
+
+            XCTAssertTrue(host.modalPresentation.presentedViewControllers.isEmpty)
+            XCTAssertEqual(superHost.modalPresentation.presentedViewControllers, [modal])
+        }
+
+        // Both local and forwarded evaluations must identify the nested host.
+        XCTAssertEqual(hostIdentifiers, [ObjectIdentifier(host)])
+    }
+
+    func test_unfiltered_host_refreshes_window_dependent_content_on_attachment() {
+        class WindowBoundContent: UIViewController {
+            override func aggregateModals() -> ModalList {
+                guard viewIfLoaded?.window != nil else { return ModalList() }
+                return super.aggregateModals()
+            }
+        }
+
+        let content = WindowBoundContent()
+        let host = ModalHostContainerViewController(content: content, shouldPassthroughToasts: false)
+        let modal = UIViewController()
+        let lifetime = content.modalPresenter.present(modal, style: .testFull())
+        defer { lifetime.dismiss() }
+
+        host.view.layoutIfNeeded()
+        XCTAssertTrue(host.modalPresentation.presentedViewControllers.isEmpty)
+
+        show(vc: host) { host in
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(host.modalPresentation.presentedViewControllers, [modal])
+        }
+    }
+
     func test_attaching_forwarding_host_invalidates_ancestor_for_existing_toast() {
         let innerContent = UIViewController()
         let innerHost = ModalHostContainerViewController(content: innerContent)

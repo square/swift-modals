@@ -1,4 +1,5 @@
 import Modals
+import UIKit
 import ViewEnvironment
 
 struct TestFullScreenStyle: ModalPresentationStyle {
@@ -6,6 +7,8 @@ struct TestFullScreenStyle: ModalPresentationStyle {
     var identifier: String? = nil
     var viewControllerContainmentPreferences: ModalBehaviorPreferences.ViewControllerContainmentPreferences = .default
     var environmentCustomization: (inout ViewEnvironment) -> Void = { _ in }
+    var contentInsets: UIEdgeInsets = .zero
+    var contentInsetsFillColor: UIColor? = nil
 
     func behaviorPreferences(for context: ModalBehaviorContext) -> ModalBehaviorPreferences {
         ModalBehaviorPreferences(
@@ -15,7 +18,11 @@ struct TestFullScreenStyle: ModalPresentationStyle {
     }
 
     func displayValues(for context: ModalPresentationContext) -> ModalDisplayValues {
-        ModalDisplayValues(frame: context.containerCoordinateSpace.bounds)
+        ModalDisplayValues(
+            frame: context.containerCoordinateSpace.bounds,
+            contentInsets: contentInsets,
+            contentInsetsFillColor: contentInsetsFillColor
+        )
     }
 
     func enterTransitionValues(for context: ModalPresentationContext) -> ModalTransitionValues {

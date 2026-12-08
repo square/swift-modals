@@ -123,3 +123,23 @@ class MyViewController: UIViewController {
 ```
 
 ![card-modal](card-modal.gif)
+
+## Filter nested modal hosts
+
+Use `ModalPresentationFilter` when a nested host must present some modals locally and forward others to its nearest ancestor host. For example, a detail pane can keep a small modal inside the pane and forward a full-screen modal so it covers an adjacent sidebar. A host with no ancestor host presents all of its modals locally.
+
+The modal and toast predicates run on the main actor. Their context identifies the host that applies the filter. Do not capture that host in a filter stored by the same host, because that creates a retain cycle.
+
+The host applies its filter again when its view enters or leaves a window. If a predicate reads other state, the owner of that state must call `setNeedsModalUpdate()` on each affected host after the state changes. For example, after a container moves its controls between a horizontal bar and a sidebar, it must invalidate each nested host whose filter reads that placement. The host then updates its local presentations and notifies the ancestor that receives forwarded presentations.
+
+### Test a custom filter
+
+Test a filter through the public hosting API:
+
+1. Install the filter on a `ModalHostContainerViewController` and put that host inside an outer modal host.
+2. Present a modal from the inner host's content with the application's presentation style.
+3. Attach the outer host to a test window and lay out the hierarchy.
+4. Check whether the modal's view is inside the inner host's view. A forwarded modal remains inside the outer host's view but is outside the inner host's view.
+5. Change each input that the predicate reads, call `setNeedsModalUpdate()` for external state changes, and check ownership again after layout.
+
+Include an off-window layout followed by window attachment if the filter reads window state. Context construction and direct list evaluation are implementation APIs; adopters do not need `ModalsImplementation` SPI to test the hosted behavior.

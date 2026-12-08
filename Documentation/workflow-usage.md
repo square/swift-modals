@@ -91,3 +91,5 @@ struct ModalScreen: Screen {
 ```
 
 ![card-modal](card-modal.gif)
+
+To filter nested hosts, use `ModalHostContainer`'s `presentationFilter:` initializer or `modalHost(presentingOnlyModalsContaining:)`. See [filtering and testing nested hosts](uikit-usage.md#filter-nested-modal-hosts) for the invalidation contract and supported test approach.

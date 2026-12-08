@@ -47,9 +47,14 @@ final class ClippingView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        content.frame = bounds.inset(by: contentInsets)
+        // An exit can keep this view alive after another host takes the content.
+        // Resize only content we still own, and keep the fill's viewport relative to our bounds.
+        let contentFrame = bounds.inset(by: contentInsets)
+        if content.superview === self {
+            content.frame = contentFrame
+        }
         fillView?.frame = bounds
-        fillView?.viewport = content.frame
+        fillView?.viewport = contentFrame
     }
 }
 
