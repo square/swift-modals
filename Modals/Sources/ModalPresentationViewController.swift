@@ -47,6 +47,27 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
         presentations(includeExiting: false).last
     }
 
+    /// Whether a pan or scroll gesture may move the topmost presentation. A swiped-away modal leaves the pan gesture
+    /// enabled until its owner removes it in a later update, but while it exits the modal beneath it is topmost, and
+    /// that modal's style may not allow swiping at all. A drag already in progress may always settle, so a modal whose
+    /// style stops allowing swipes mid-drag still springs back.
+    private func gestureCanMove(_ presentation: Presentation) -> Bool {
+        switch presentation.transitionState {
+        case .interactiveDismiss, .interactiveInverse:
+            return true
+        case .pending, .entering, .presented, .transitioningSize, .adaptingToKeyboard, .pendingExit, .exiting,
+             .pendingRemoval:
+            break
+        }
+
+        switch presentation.behaviorPreferences.interactiveDismiss {
+        case .swipeDown:
+            return true
+        case .disabled:
+            return false
+        }
+    }
+
     /// The view to use for laying out presentations - either `ancestorPresentationView` if it exists, or our own view.
     private var presentationView: UIView {
         ancestorPresentationView ?? view
@@ -906,7 +927,10 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
             )
 
             postAccessibilityScreenChangedNotification()
-            presentation.onDidPresent?()
+
+            let onDidPresent = presentation.onDidPresent
+            presentation.onDidPresent = nil
+            onDidPresent?()
         }
 
         presentation.transitionState = .entering(animator)
@@ -1479,7 +1503,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
     // that sharing the logic would be messier than keeping them separate.
     @objc private func handleScroll(gesture: UIPanGestureRecognizer) {
         guard let scrollView = gesture.view as? UIScrollView,
-              let presentation = topmostPresentation
+              let presentation = topmostPresentation,
+              gestureCanMove(presentation)
         else {
             return
         }
@@ -1620,8 +1645,8 @@ public final class ModalPresentationViewController: UIViewController, UIGestureR
         }
     }
 
-    @objc private func handlePan(gesture: UIPanGestureRecognizer) {
-        guard let presentation = topmostPresentation else {
+    @objc func handlePan(gesture: UIPanGestureRecognizer) {
+        guard let presentation = topmostPresentation, gestureCanMove(presentation) else {
             return
         }
 
@@ -1970,7 +1995,10 @@ extension ModalPresentationViewController {
 
         let containerViewController: ContainerViewController
         let viewController: UIViewController
-        let onDidPresent: (() -> Void)?
+
+        /// Cleared once called. A modal that springs back after a cancelled swipe enters again, but it was already
+        /// presented, so callers that present their content here must not be called twice.
+        var onDidPresent: (() -> Void)?
 
         var style: ModalPresentationStyle
 
