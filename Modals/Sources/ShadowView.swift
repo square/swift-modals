@@ -11,6 +11,13 @@ final class ShadowView: UIView {
 
         addSubview(clippingView)
         clipsToBounds = false
+        // The presentation sets the frame of this view while its content lays out, to the size that
+        // the content asks for. If a layout pass that is still running already laid out this view,
+        // Core Animation does not mark it for layout again. Then `layoutSubviews()` does not run until
+        // the next pass. Autoresizing gives the clipping view the new size immediately. Without it,
+        // the content lays out again at the old size and asks for the new size again. This repeats
+        // until the stack overflows.
+        clippingView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     }
 
     required init?(coder: NSCoder) {
